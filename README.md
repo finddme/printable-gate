@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/hero.jpg" alt="One dragon split down the middle: on the left it looks finished, on the right it is see-through and covered in red defect marks. Text: Pretty isn't printable." width="100%">
+</p>
+
 # printable-gate
 
 **Pretty isn't printable.** A mesh from an AI 3D generator can look finished and
@@ -16,6 +20,30 @@ you print it, and is honest about what it did:
 The repair never thickens a wall or scales the model, and no size is guessed
 without saying so. What it will not fix it flags; what it assumed it lists; what it did not
 check it names.
+
+## See it on a dragon
+
+One AI image, one AI 3D model. It looks finished. This is what the check found:
+
+![Four views of the dragon with defects in red: 582 holes, 198 loose pieces, 3,191 thin spots (an estimate from sampled rays), and a cut that shows only an empty shell](docs/images/defects.jpg)
+
+The safe repair was not enough: it still failed. So it was rebuilt as a closed
+solid (`--rebuild --close-base`), checked again and sliced. The new surface is
+typically 0.1 mm from the original (median; 1.6 mm at the worst sampled point).
+
+![The dragon cut in half as an empty shell, cut in half after the rebuild as a closed solid, and sliced with supports in amber](docs/images/rebuild.jpg)
+
+The same report, before and after. It ends at WARN, not PASS, because the wings
+overhang and need supports, and the tool says so:
+
+<p align="center">
+  <img src="docs/images/report.jpg" alt="Report before: FAIL, with 582 holes, 3,903 non-manifold edges, 198 separate shells, 290 inside-out shells and 3,191 thin-wall samples. Report after: WARN, every check passes except overhang, 23; self-intersection is not checked." width="720">
+</p>
+
+<p align="center">
+  <img src="docs/images/slicing.gif" alt="The slicer's layers build the dragon and its supports from the bottom up, then the supports disappear" width="432"><br>
+  <sub>The slicer's own toolpath: 622 layers, about 16 h 51 min by its estimate. Sliced, not yet printed.</sub>
+</p>
 
 ## What it checks
 
