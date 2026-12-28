@@ -1,0 +1,12 @@
+{
+  "name": "printable-gate-marketplace",
+  "owner": { "name": "finddme" },
+  "description": "Marketplace for the printable-gate skill.",
+  "plugins": [
+    {
+      "name": "printable-gate",
+      "source": "./",
+      "description": "Check, mark, conservatively repair and slice-test a mesh before 3D printing."
+    }
+  ]
+}

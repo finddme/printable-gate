@@ -1,0 +1,9 @@
+# private workspace: design docs, demo assets, evidence, promo renders
+/dev/
+.superpowers/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+/out/

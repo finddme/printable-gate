@@ -1,0 +1,9 @@
+{
+  "name": "printable-gate",
+  "version": "0.1.0",
+  "description": "Check a 3D mesh (STL/OBJ/GLB) before printing: holes, floating pieces, inside-out faces, thin walls. Marks defects, repairs only what is safe, checks again and records what a real slicer says.",
+  "author": { "name": "finddme" },
+  "repository": "https://github.com/finddme/printable-gate",
+  "license": "MIT",
+  "keywords": ["3d-printing", "mesh", "stl", "glb", "slicer", "ai-3d"]
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__ · print check</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #15171a; color: #e8eaed;
+    font: 14px/1.45 ui-sans-serif, system-ui, "Segoe UI", sans-serif; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #panel { position: fixed; left: 16px; top: 16px; width: min(320px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
+    overflow: auto; background: rgba(24, 26, 30, .88); border: 1px solid #2c3036; border-radius: 10px; padding: 14px 16px; }
+  #panel h1 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
+  #verdict { font-weight: 700; letter-spacing: .04em; }
+  .FAIL { color: #ff5a5f; } .WARN { color: #f2b441; } .PASS { color: #5fd38a; }
+  .not_checked, .not_run { color: #8b9199; }
+  #size, #skipped { color: #9aa0a8; font-size: 12px; margin: 2px 0 10px; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 3px 0; vertical-align: top; }
+  td.s { width: 6.4em; padding-right: 10px; font-weight: 600; font-size: 12px; white-space: nowrap; } td.n { text-align: right; color: #9aa0a8; }
+  label { display: flex; gap: 8px; align-items: center; padding: 3px 0; cursor: pointer; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #e5252a; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #9aa0a8; margin: 12px 0 4px; }
+  ul { margin: 0; padding-left: 18px; color: #c3c7cd; font-size: 12px; }
+  body.clean #panel { display: none; }
+  @media (max-width: 560px) { #panel { top: auto; bottom: 12px; left: 12px; max-height: 42vh; } }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1 id="name"></h1>
+  <div><span id="verdict"></span></div>
+  <div id="skipped"></div>
+  <div id="size"></div>
+  <h2>Marked in red</h2>
+  <div id="toggles"></div>
+  <h2>Checks</h2>
+  <table id="checks"></table>
+  <h2>Assumptions</h2>
+  <ul id="assumptions"></ul>
+</div>
+<script type="application/json" id="printgate-data">/*__DATA__*/</script>
+<script>/*__BUNDLE__*/</script>
+</body>
+</html>
