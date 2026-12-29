@@ -88,6 +88,20 @@ def load(path, units=None, size_mm=None, weld_tol_mm=DEFAULTS["weldTolMm"]):
     return mesh, info
 
 
+def simplify(mesh, faces):
+    """(mesh with at most about this many faces, what to tell the user or None when it was small enough)."""
+    if faces < 1000:
+        raise ModelError("--simplify: must be at least 1000 faces")
+    before = len(mesh.faces)
+    if before <= faces:
+        return mesh, None
+    import fast_simplification
+    v, f = fast_simplification.simplify(mesh.vertices.astype(np.float32), mesh.faces.astype(np.int32), target_count=int(faces))
+    out = trimesh.Trimesh(np.asarray(v, dtype=float), np.asarray(f, dtype=np.int64), process=False)
+    return out, (f"mesh: simplified from {before:,} to {len(out.faces):,} faces before the first check (--simplify); "
+                 "results describe that copy, and small defects may have changed")
+
+
 def assumptions(units):
     lines = []
     if units["source"] == "assumed":

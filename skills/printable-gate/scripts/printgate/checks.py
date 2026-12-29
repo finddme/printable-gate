@@ -7,6 +7,11 @@ from scipy.spatial import cKDTree
 
 MAX_LOCATIONS = 50
 PRECISE_SHELLS = 5000  # face direction is classified for this many shells (largest first)
+NOT_CHECKED = {               # always listed, so that a PASS does not look like more than it is
+    "self_intersection": "this version does not look for faces that cut through each other",
+    "part_gaps": "gaps between parts that should move or come apart are not measured; they may fuse",
+    "print_process": "nothing here covers material, temperature, shrinkage, first layer adhesion or real strength",
+}
 ORDER = {"PASS": 0, "WARN": 1, "FAIL": 2}
 
 
@@ -335,13 +340,17 @@ def run_checks(mesh, profile, units):
         "duplicate_faces": _entry("WARN" if dup.any() else "PASS", dup.sum(), _face_locations(mesh, dup),
                                   "repeated faces; ignored by the other checks" if dup.any() else ""),
     }
-    from . import wall, orient   # late: they build on this module
+    from . import wall, orient, stand   # late: they build on this module
     turned = checks["winding"]["status"] != "PASS"
     measured = wall.analysis_mesh(topo, checks)
-    checks.update(wall.checks(measured, profile, open_mesh=checks["open_edges"]["status"] == "FAIL", turned=turned))
-    checks.update(orient.checks(measured, profile, turned=turned))
-    checks["self_intersection"] = {"status": "not_checked", "count": 0, "total": 0, "locations": [],
-                                   "note": "this version does not look for faces that cut through each other"}
+    posed = orient.checks(measured, profile, turned=turned)
+    transform = np.array(posed["bed_fit"]["transform"])
+    checks.update(wall.checks(measured, profile, open_mesh=checks["open_edges"]["status"] == "FAIL", turned=turned,
+                              transform=transform))
+    checks.update(posed)
+    checks.update(stand.checks(measured, transform, turned=turned))
+    for key, note in NOT_CHECKED.items():
+        checks[key] = _entry("not_checked", note=note)
     return checks
 
 

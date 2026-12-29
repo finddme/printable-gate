@@ -32,6 +32,13 @@ def cmd_check(a):
         raise ModelError(f"{out}: already exists; choose a new output folder")
     prof, assumed = profile_mod.load_profile(a.printer)
     mesh, units = loadmesh.load(a.model, a.units, a.size_mm, prof["weldTolMm"])
+    if a.simplify is not None:
+        mesh, note = loadmesh.simplify(mesh, a.simplify)
+        assumed = assumed + ([note] if note else [])
+    from printgate import memory
+    short = memory.shortage(len(mesh.faces))
+    if short:
+        raise ModelError(f"{a.model}: {short}")
     if len(checks_mod.clean(mesh).faces) == 0:
         raise ModelError(f"{a.model}: every triangle has zero area; there is nothing to check")
     out.mkdir(parents=True)
@@ -42,7 +49,7 @@ def cmd_check(a):
         rep = run_check(mesh, units, prof, assumed, name, Path(a.model).name, out)
         (out / "mesh" / "units.json").write_text(json.dumps(units, indent=2) + "\n", encoding="utf-8")
         manifest = {"name": name, "source": str(a.model),
-                    "args": {"units": a.units, "sizeMm": a.size_mm, "printer": a.printer},
+                    "args": {"units": a.units, "sizeMm": a.size_mm, "printer": a.printer, "simplify": a.simplify},
                     "profile": prof, "profileAssumptions": assumed,
                     "stages": {"check": "ok"}, "verdicts": {"check": rep["verdict"]["status"]}}
         report.write_manifest(out, manifest)
@@ -105,6 +112,10 @@ def _check_rebuild_args(a):
         raise ModelError("--close-base only applies together with --rebuild")
     if a.close_base is not None and not 0 < a.close_base < float("inf"):
         raise ModelError("--close-base: must be a positive number of mm")
+    if a.join is not None and not a.rebuild:
+        raise ModelError("--join only applies together with --rebuild")
+    if a.join is not None and not 0 < a.join < float("inf"):
+        raise ModelError("--join: must be a positive number of mm")
 
 
 def cmd_fix(a):
@@ -124,9 +135,9 @@ def cmd_fix(a):
         why = "the nozzle width" if voxel == prof["nozzleMm"] else "the finest grid that fits in memory"
         assumed.append(f"rebuild.voxelMm: {voxel:g} (default: {why})")
     if a.rebuild and a.plan:
-        log.append({"step": "rebuild", "action": "rebuild", "count": 1, "items": [{"voxelMm": voxel, "baseMm": a.close_base}], "flagged": []})
+        log.append({"step": "rebuild", "action": "rebuild", "count": 1, "items": [{"voxelMm": voxel, "baseMm": a.close_base, "joinMm": a.join}], "flagged": []})
     elif a.rebuild:
-        fixed, steps = fix.apply_rebuild(fixed, prof, voxel, tuple(a.skip or ()), a.seal, a.close_base)
+        fixed, steps = fix.apply_rebuild(fixed, prof, voxel, tuple(a.skip or ()), a.seal, a.close_base, a.join)
         log += steps
         if a.close_base is not None:
             prof = {**prof, "keepPose": True}
@@ -174,7 +185,7 @@ def cmd_all(a):
     _check_rebuild_args(a)
     cmd_check(a)
     step = argparse.Namespace(out=a.out, plan=False, skip=a.skip, rebuild=a.rebuild, voxel_mm=a.voxel_mm, seal=a.seal,
-                              close_base=a.close_base)
+                              close_base=a.close_base, join=a.join)
     cmd_fix(step)
     cmd_print(step)
     return cmd_slice(step)
@@ -196,6 +207,8 @@ def _input_args(c):
     size = c.add_mutually_exclusive_group()
     size.add_argument("--units", choices=sorted(loadmesh.UNIT_MM))
     size.add_argument("--size-mm", type=float, dest="size_mm", help="read the longest side as this many mm")
+    c.add_argument("--simplify", type=int, metavar="FACES",
+                   help="work on a copy with at most this many faces (for meshes too large for this machine)")
     c.add_argument("--printer", help="JSON file overriding printer/repair defaults")
 
 
@@ -208,6 +221,8 @@ def _repair_args(c):
     c.add_argument("--close-base", type=float, nargs="?", const=5.0, dest="close_base", metavar="MM",
                    help="with --rebuild: close an open underside with a flat floor; walls ending within MM of the "
                         "lowest point (default 5) are carried down to it")
+    c.add_argument("--join", type=float, metavar="MM",
+                   help="with --rebuild: tie loose pieces to the body with a round strut when the gap is at most MM")
 
 
 class _Parser(argparse.ArgumentParser):

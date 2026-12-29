@@ -8,12 +8,15 @@ so on an open mesh the estimate is weaker. Nothing here is a measurement.
 import numpy as np
 import trimesh
 from .rays import Caster, ENGINE
+from .slicer import LAYER_HEIGHT_MM
 
 SAMPLES = 4000
 RAY_NUDGE_MM = 1e-3
 OPPOSITE_DOT = -0.5      # the far face must point at least this much the other way
 FLAG_SHARE = 0.005       # share of wall samples below a limit that sets the status
 CLUSTER_MM = 2.0
+LYING_COS = 0.9          # a skin this close to level is built from layers, not from lines beside each other
+MIN_LAYERS = 2           # a lying skin of fewer layers than this is reported
 MAX_LOCATIONS = 50
 
 
@@ -67,15 +70,24 @@ def measure(mesh, samples=SAMPLES):
     return points[ok], face[ok], thickness[ok]
 
 
-def thin_samples(mesh, limit_mm, samples=SAMPLES):
-    """(points, faces, thickness) of the samples thinner than limit_mm. Used by the overlay."""
+def _limits(mesh, faces, profile, transform):
+    """(FAIL limit, WARN limit, lying) per sample. A lying skin is judged by layers, a standing wall by the nozzle."""
+    lying = np.zeros(len(faces), bool)
+    if transform is not None and len(faces):
+        lying = np.abs(mesh.face_normals[faces] @ np.asarray(transform)[2, :3]) > LYING_COS
+    return (np.where(lying, LAYER_HEIGHT_MM, profile["nozzleMm"]) - 1e-6,
+            np.where(lying, MIN_LAYERS * LAYER_HEIGHT_MM, profile["minWallMm"]) - 1e-6, lying)
+
+
+def thin_samples(mesh, profile, transform=None, samples=SAMPLES):
+    """(points, faces, thickness) of the samples below their WARN limit. Used by the overlay."""
     points, faces, thick = measure(mesh, samples)
-    keep = thick < limit_mm
+    keep = thick < _limits(mesh, faces, profile, transform)[1]
     return points[keep], faces[keep], thick[keep]
 
 
-def thin_walls(mesh, profile, samples=SAMPLES, open_mesh=False, turned=False):
-    points, _, thick = measure(mesh, samples)
+def thin_walls(mesh, profile, samples=SAMPLES, open_mesh=False, turned=False, transform=None):
+    points, faces, thick = measure(mesh, samples)
     note = "estimate from inward rays at surface samples, not a measurement"
     if open_mesh:
         note += "; mesh is open; rays can escape, so this estimate is less reliable"
@@ -87,14 +99,18 @@ def thin_walls(mesh, profile, samples=SAMPLES, open_mesh=False, turned=False):
         return {"status": "not_checked", "count": 0, "total": 0, "locations": [], "p5Mm": None,
                 "shareBelowMin": 0.0, "shareBelowNozzle": 0.0,
                 "note": note + "; no wall could be measured", **base}
-    below_min = float((thick < profile["minWallMm"]).mean())
-    below_nozzle = float((thick < profile["nozzleMm"]).mean())
+    fail_at, warn_at, lying = _limits(mesh, faces, profile, transform)
+    below_min = float((thick < warn_at).mean())
+    below_nozzle = float((thick < fail_at).mean())
+    if (lying & (thick < profile["minWallMm"])).any():
+        note += (f"; skins that lie flat in the print pose were judged by layers: under {MIN_LAYERS} layers of "
+                 f"{LAYER_HEIGHT_MM:g} mm is reported")
     status = "FAIL" if below_nozzle >= FLAG_SHARE else ("WARN" if below_min >= FLAG_SHARE else "PASS")
     locations, seen = [], set()
     if status != "PASS":
         for i in np.argsort(thick, kind="stable"):
-            if thick[i] >= profile["minWallMm"]:
-                break
+            if thick[i] >= warn_at[i]:
+                continue
             cell = tuple(np.floor(points[i] / CLUSTER_MM).astype(int))
             if cell in seen:
                 continue
@@ -118,6 +134,6 @@ def analysis_mesh(mesh, checks):
     return _unify_winding(mesh)[0]
 
 
-def checks(mesh, profile, open_mesh=False, turned=False):
-    """mesh: analysis_mesh(...) of the cleaned mesh."""
-    return {"thin_walls": thin_walls(mesh, profile, open_mesh=open_mesh, turned=turned)}
+def checks(mesh, profile, open_mesh=False, turned=False, transform=None):
+    """mesh: analysis_mesh(...) of the cleaned mesh; transform: 4x4 into the print pose."""
+    return {"thin_walls": thin_walls(mesh, profile, open_mesh=open_mesh, turned=turned, transform=transform)}

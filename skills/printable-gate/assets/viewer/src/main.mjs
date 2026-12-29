@@ -8,7 +8,7 @@ import {toCreasedNormals} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 const data = JSON.parse(document.getElementById('printgate-data').textContent);
 const flags = new URLSearchParams(location.search);
 const LABELS = {open_edges: 'Open edges', nonmanifold_edges: 'Non-manifold edges', floating: 'Floating pieces',
-  thin_walls: 'Thin walls (estimate)', inverted: 'Inside-out shells'};
+  thin_walls: 'Thin walls (estimate)', necks: 'Narrow necks (estimate)', inverted: 'Inside-out shells'};
 if (flags.get('clean')) document.body.classList.add('clean');
 
 const renderer = new THREE.WebGLRenderer({antialias: true, preserveDrawingBuffer: true});

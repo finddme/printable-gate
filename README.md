@@ -53,12 +53,14 @@ overhang and need supports, and the tool says so:
 | floating pieces | FAIL, with the gap to the nearest piece |
 | inside-out shells | FAIL |
 | non-manifold edges | FAIL |
-| thin walls | FAIL / WARN, **estimate** from sampled rays |
+| thin walls | FAIL / WARN, **estimate** from sampled rays; a skin that lies flat is judged by layers |
 | degenerate and duplicate faces | WARN |
 | overhang, parts that start in mid-air | WARN: supports needed, and the slicer runs with them on |
 | bed fit | WARN |
+| bed contact and tipping | WARN when little touches the bed or it tips over easily (rule of thumb) |
+| narrow necks | WARN when a bulky part hangs on a thin neck, **estimate** (not a strength calculation) |
 | size and units | WARN when the size was never given and looks unlikely |
-| self-intersection | not checked (reported as such) |
+| self-intersection, gaps between moving parts, material and print settings | not checked (every report says so) |
 
 ## Install
 
@@ -104,13 +106,15 @@ python skills/printable-gate/scripts/run.py all headset.glb --out ~/prints/heads
 ```
 
 Stages can be run one at a time: `check`, `fix` (`--plan` lists the changes
-without making them; `--rebuild` adds the rebuild), `print`, `slice`, `view`. Exit code `2` means a FAIL
+without making them; `--rebuild` adds the rebuild, `--join MM` ties loose pieces to it with a strut), `print`, `slice`, `view`. Exit code `2` means a FAIL
 remains.
 
 ## Limits
 
 - The thin-wall result is an estimate from 4000 sampled rays, not a measurement.
 - Self-intersecting faces are not detected.
+- Bed contact and narrow necks are rules of thumb. They have not been compared
+  with real prints yet.
 - Rules are for FDM printing. No resin or multi-material rules.
 - Repair is deliberately small: drop degenerate and duplicate faces, remove
   small floating pieces, turn inside-out faces, close small holes. Large holes,
@@ -123,7 +127,8 @@ remains.
   took one to three minutes and up to about 3.5 GB of memory.
 - Inside-out faces are only detected on closed shells.
 - Tested up to about 400,000 faces (well under a minute, about 2 GB of memory
-  with `embreex`). Meshes with millions of faces need several times that.
+  with `embreex`). When a mesh probably does not fit in memory the tool stops
+  first and says so; `--simplify N` checks a copy with fewer faces.
 - A slicer writing G-code is not a promise that the print succeeds. The tool
   reports what the slicer said and never calls a model "printable".
 

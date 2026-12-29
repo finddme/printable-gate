@@ -13,7 +13,9 @@ TITLES = {
     "shells": "Separate shells (floating pieces)", "winding": "Face direction",
     "degenerate_faces": "Degenerate faces", "duplicate_faces": "Duplicate faces",
     "thin_walls": "Thin walls (estimate)", "overhang": "Overhang", "bed_fit": "Bed fit",
-    "self_intersection": "Self-intersection", "slicer": "Slicer",
+    "bed_contact": "Bed contact and tipping", "narrow_necks": "Narrow necks (estimate)",
+    "self_intersection": "Self-intersection", "part_gaps": "Gaps between parts",
+    "print_process": "Material and printing", "slicer": "Slicer",
 }
 
 
@@ -34,7 +36,7 @@ def build_report(name, source, mesh, units, profile, assumptions, checks):
 def _loc(loc):
     bits = [f"at ({', '.join(f'{v:g}' for v in loc['centerMm'])}) mm"]
     for key, label in (("edges", "edges"), ("perimeterMm", "perimeter mm"), ("sizeMm", "size mm"), ("heightMm", "height mm"),
-                       ("gapMm", "gap mm"), ("thicknessMm", "thickness mm"), ("faces", "faces")):
+                       ("gapMm", "gap mm"), ("thicknessMm", "thickness mm"), ("areaMm2", "cross-section mm2"), ("faces", "faces")):
         if key in loc:
             value = loc[key]
             bits.append(f"{label} {' x '.join(f'{v:g}' for v in value) if isinstance(value, list) else f'{value:g}'}")
@@ -94,6 +96,10 @@ def rebuild_note(log):
     if info.get("baseMm"):
         text += (f" The open underside was closed with a flat floor; walls that ended within {info['baseMm']:g} mm of the "
                  f"lowest point were carried down to it, and the print file stands on it.")
+    joined = next((s["items"] for s in log if s["step"] == "join"), [])
+    if joined:
+        text += (f" {len(joined)} loose piece(s) were tied to the model with a round strut that was not in the source "
+                 f"(gaps of {', '.join(format(j["gapMm"], 'g') for j in joined[:5])} mm).")
     if not info["closed"]:
         text += " No enclosed inside was found: the openings are too large to seal, so only the skin was made solid."
     return text

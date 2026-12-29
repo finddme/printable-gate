@@ -11,19 +11,23 @@ import trimesh
 from . import checks as checks_mod
 
 STEPS = ("drop_faces", "remove_floaters", "unify_winding", "fill_holes")
+STRUT_MM = 5.0                 # wider than the narrowest neck the check accepts
 REQUIRED = ("drop_faces",)     # the later steps work on the mesh without degenerate and duplicate faces
 HOLE_PIECE_FACES = 4           # a hole is closed only when its piece has this many faces per hole edge
 SUGGESTIONS = {
     "units": "confirm the real size and run again with --units or --size-mm",
     "open_edges": "hole too large to close safely; not changed. Close it in a modelling tool or regenerate the model",
     "nonmanifold_edges": "not changed. Faces share an edge three ways; remodel that junction",
-    "shells": "not changed. Remove the piece or connect it to the body in a modelling tool",
+    "shells": "not changed. A small gap can be bridged with a strut (--rebuild --join MM); otherwise remove the piece or "
+              "connect it in a modelling tool, or regenerate the model",
     "winding": "not changed. Faces disagree on which side is out and could not be made consistent",
     "degenerate_faces": "not changed",
     "duplicate_faces": "not changed",
     "thin_walls": "not changed. Thickness is a design decision: thicken the wall in a modelling tool, print larger, "
                   "or use a smaller nozzle",
     "overhang": "not changed. Supports will be needed, or redesign the overhanging area",
+    "bed_contact": "not changed. Use a brim or raft, give it a flat base (--rebuild --close-base), or choose another pose",
+    "narrow_necks": "not changed. Thicken the neck in a modelling tool, print larger, or print the parts separately",
     "bed_fit": "not changed. Print smaller, split the model, or use a larger printer",
 }
 
@@ -80,7 +84,8 @@ def _unify_winding(mesh):
     before = mesh.faces.copy()
     out = _mesh(mesh.vertices, mesh.faces)
     try:
-        trimesh.repair.fix_winding(out)
+        if not out.is_winding_consistent:      # needs several times the memory of everything else
+            trimesh.repair.fix_winding(out)
     except Exception:
         out = _mesh(mesh.vertices, before)
     faces = np.asarray(out.faces).copy()
@@ -171,12 +176,60 @@ def apply_fix(mesh, profile, skip=()):
     return current, log
 
 
-def apply_rebuild(mesh, profile, voxel_mm, skip=(), seal=None, base_mm=None):
+def _join(mesh, profile, max_gap, voxel_mm):
+    """Tie loose pieces to the body with a round strut where the gap is at most max_gap mm, nearest first."""
+    from scipy.spatial import cKDTree
+    entry = checks_mod.check_shells(checks_mod.clean(mesh), profile)
+    shells = checks_mod.shell_labels(checks_mod.clean(mesh))
+    base = checks_mod.clean(mesh)
+    loose = {}
+    for shell, cluster in zip(entry["floatingShells"], entry["floatingClusters"]):
+        loose.setdefault(cluster, []).append(shell)
+
+    def points(ids):
+        part = _mesh(base.vertices, base.faces[np.concatenate([shells[i] for i in ids])])
+        part.remove_unreferenced_vertices()
+        dots, _ = trimesh.sample.sample_surface(part, 20_000, seed=0)
+        return np.vstack([dots, part.vertices])
+
+    floating = set(entry["floatingShells"])
+    body = points([i for i in range(len(shells)) if i not in floating])
+    pieces = {k: points(ids) for k, ids in loose.items()}
+    struts, items, flagged = [], [], []
+    while pieces:
+        tree = cKDTree(body)
+        best = {k: tree.query(p) for k, p in pieces.items()}
+        key = min(best, key=lambda k: best[k][0].min())
+        dist, near = best[key]
+        i = int(dist.argmin())
+        start, end, gap = body[near[i]], pieces[key][i], float(dist[i])
+        size = np.ptp(pieces[key], axis=0)
+        item = {"centerMm": _r((start + end) / 2), "gapMm": round(gap, 3), "sizeMm": _r(size)}
+        if gap > max_gap:
+            flagged += [{**item, "reason": f"the gap is over {max_gap:g} mm; not joined"}]
+            del pieces[key]
+            continue
+        radius = max(STRUT_MM / 2 if size.min() > 2 * STRUT_MM else size.min() / 4, 1.5 * voxel_mm)
+        way = (end - start) / gap if gap > 1e-6 else np.array([0.0, 0.0, 1.0])
+        strut = trimesh.creation.cylinder(radius=radius, segment=[start - way * radius, end + way * radius], sections=24)
+        struts.append(strut)
+        items.append({**item, "strutMm": round(2 * radius, 3)})
+        body = np.vstack([body, pieces.pop(key)])
+    out = trimesh.util.concatenate([_mesh(mesh.vertices, mesh.faces), *struts]) if struts else mesh
+    return _mesh(out.vertices, out.faces), {"step": "join", "action": "strut", "count": len(items), "items": items,
+                                            "flagged": flagged, "facesBefore": len(mesh.faces), "facesAfter": len(out.faces)}
+
+
+def apply_rebuild(mesh, profile, voxel_mm, skip=(), seal=None, base_mm=None, join_mm=None):
     """Rebuild as one closed solid (see rebuild.py). Returns (mesh, log steps)."""
     from .rebuild import rebuild
+    joined = []
+    if join_mm is not None:
+        mesh, step = _join(mesh, profile, join_mm, voxel_mm)
+        joined = [step]
     before = len(mesh.faces)
     out, info = rebuild(mesh, voxel_mm, seal, base_mm)
-    log = [{"step": "rebuild", "action": "rebuild", "count": 1, "items": [info], "flagged": [],
+    log = joined + [{"step": "rebuild", "action": "rebuild", "count": 1, "items": [info], "flagged": [],
             "facesBefore": before, "facesAfter": int(len(out.faces))}]
     if "remove_floaters" not in skip:           # specks that only separate once the inside is gone
         n = len(out.faces)

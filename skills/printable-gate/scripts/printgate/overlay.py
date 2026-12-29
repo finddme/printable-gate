@@ -1,7 +1,7 @@
 """overlay.glb: the model plus its defects as separately named nodes.
 
 Nodes (only those that exist): body, open_edges, nonmanifold_edges, floating,
-thin_walls, inverted. glTF frame: metres, Y up.
+thin_walls, necks, inverted. glTF frame: metres, Y up.
 """
 import numpy as np
 import trimesh
@@ -46,6 +46,16 @@ def _sub(mesh, faces):
     return m
 
 
+def _faces_around(mesh, necks):
+    """The faces round each neck: near its middle, up to about its own width beyond its surface."""
+    centres = mesh.triangles_center
+    near = np.zeros(len(centres), bool)
+    for neck in necks:
+        away = np.linalg.norm(centres - neck["centerMm"], axis=1)
+        near |= away < max(2 * np.sqrt(neck["areaMm2"] / np.pi), float(away.min()) * 1.2)
+    return np.flatnonzero(near)
+
+
 def defect_meshes(mesh, checks, profile):
     """{node name: Trimesh in mm, Z up} for every defect that has geometry to show."""
     out = {}
@@ -64,9 +74,12 @@ def defect_meshes(mesh, checks, profile):
             out[node] = _sub(mesh, np.concatenate([shells[i] for i in wanted]))
     thin = checks.get("thin_walls")
     if thin and thin["status"] in ("WARN", "FAIL"):
-        _, faces, _ = wall.thin_samples(wall.analysis_mesh(mesh, checks), profile["minWallMm"])
+        _, faces, _ = wall.thin_samples(wall.analysis_mesh(mesh, checks), profile, checks["bed_fit"]["transform"])
         if len(faces):
             out["thin_walls"] = _sub(mesh, np.unique(faces))
+    necks = checks.get("narrow_necks", {}).get("locations")
+    if necks:
+        out["necks"] = _sub(mesh, _faces_around(mesh, necks))
     return {k: v for k, v in out.items() if v is not None and len(v.faces)}
 
 

@@ -11,7 +11,7 @@ import trimesh
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
-from . import checks
+from . import checks, memory
 from .errors import ModelError
 from .rays import FAST, Caster
 
@@ -55,10 +55,15 @@ def _fill(surface, seal):
     inside = (labels > 0) & ~outside
     del labels
     for k in range(seal, 0, -1):
+        # a space cut off so far first takes the layer next to it, or air from a narrow mouth would wrap round it
+        inside |= ndimage.binary_dilation(inside, _SIX, mask=(dist >= k) & ~outside)
         outside = ndimage.binary_dilation(outside, _SIX, iterations=-1, mask=(dist >= k) & ~inside)
         inside |= (dist > k) & ~outside             # still cut off one step narrower: a real pocket
         inside = ndimage.binary_dilation(inside, _SIX, iterations=-1, mask=(dist >= k) & ~outside)
-    return ~outside
+    labels, n = ndimage.label(~outside, _SIX)       # a lump that holds no part of the skin was never in the model
+    held = np.zeros(n + 1, bool)
+    held[labels[surface]] = True
+    return held[labels]
 
 
 def _close_base(surface, layers):
@@ -98,6 +103,9 @@ def rebuild(mesh, voxel_mm, seal=None, base_mm=None):
     if np.prod(shape, dtype=np.float64) > MAX_CELLS:
         raise ModelError(f"rebuild: a {p:g} mm grid is too large for this model; "
                          f"use --voxel-mm {default_voxel(mesh, p):g} or more")
+    short = memory.rebuild_shortage(float(np.prod(shape, dtype=np.float64)), p)
+    if short:
+        raise ModelError(short)
     origin = mesh.bounds[0] - (MAX_SEAL + 3) * p
     surface = np.zeros(shape, dtype=bool)
     kept, normals = [], []
